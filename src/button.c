@@ -10,7 +10,7 @@
 #include "pins.h"
 #include "button.h"
 
-#define BUTTON_ACTIVE_LOW   1
+#define BUTTON_ACTIVE_LOW   0
 #define DEBOUNCE_MS         20
 
 static bool     stable_down = false;
