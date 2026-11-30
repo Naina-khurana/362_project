@@ -6,12 +6,12 @@
 //     #define CS_NUM    PIN_CS
 //     #define DC_NUM    PIN_DC
 //     #define RESET_NUM PIN_nRESET
-// and leave "spi1" as is.
+// and change every "spi1" in lcd.c to "spi0" (the PCB uses SPI0 pins).
 //
 // Until lcd.h is added, this file compiles to empty stubs so the rest of
 // the project still builds and runs.
 //
-// Wiring: SCK GP10, SDI GP11, CS GP12, DC GP13, RESET GP14, VCC/LED 3V3,
+// Wiring (matches the PCB): SCK GP18, SDI GP19, CS GP17, DC GP23, RESET GP20, VCC/LED 3V3,
 // with 10 uF + 0.1 uF caps right at the display's power pins.
 
 #include <stdio.h>
