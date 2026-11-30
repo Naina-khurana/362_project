@@ -1,9 +1,13 @@
 // imu.c — I2C driver for the MPU6050 on the wrist
 //
 // Wiring: VIN -> 3V3, GND -> GND, SDA -> GP4, SCL -> GP5
-// The Adafruit MPU6050 board already has pull-up resistors on SDA/SCL.
+// The GY-521 board already has pull-up resistors on SDA/SCL (the PCB adds 4.7k too).
 //
 // Week 1 check: imu_init() reads WHO_AM_I. If it prints 0x68, I2C works.
+// Some clone boards answer 0x70 or 0x72 instead. That is fine, the code keeps going.
+//
+// Every I2C call has a timeout, so a loose glove wire makes one read fail
+// instead of freezing the whole program (and the servo with it).
 
 #include <stdio.h>
 #include <math.h>
@@ -33,23 +37,29 @@
 
 #define RAD_TO_DEG        57.2957795f
 
+#define IMU_I2C_HZ        (100 * 1000)   // 100 kHz, safer than 400 kHz on the long glove cable
+#define IMU_TIMEOUT_US    5000
+#define GYRO_CAL_SAMPLES  200            // ~1 s of samples while the hand is still
+
 static float    pitch = 0.0f;
 static float    roll  = 0.0f;
 static uint64_t last_us = 0;
 static bool     ok = false;
+static float    gyro_off_x = 0.0f;     // gyro reads slightly non-zero at rest,
+static float    gyro_off_y = 0.0f;     // these get subtracted so the angle doesn't drift
 
 static bool write_reg(uint8_t reg, uint8_t val) {
     uint8_t buf[2] = { reg, val };
-    return i2c_write_blocking(IMU_I2C, IMU_ADDR, buf, 2, false) == 2;
+    return i2c_write_timeout_us(IMU_I2C, IMU_ADDR, buf, 2, false, IMU_TIMEOUT_US) == 2;
 }
 
 static bool read_regs(uint8_t reg, uint8_t *dst, size_t len) {
-    if (i2c_write_blocking(IMU_I2C, IMU_ADDR, &reg, 1, true) != 1) return false;
-    return i2c_read_blocking(IMU_I2C, IMU_ADDR, dst, len, false) == (int)len;
+    if (i2c_write_timeout_us(IMU_I2C, IMU_ADDR, &reg, 1, true, IMU_TIMEOUT_US) != 1) return false;
+    return i2c_read_timeout_us(IMU_I2C, IMU_ADDR, dst, len, false, IMU_TIMEOUT_US) == (int)len;
 }
 
 bool imu_init(void) {
-    i2c_init(IMU_I2C, 400 * 1000);              // 400 kHz fast mode
+    i2c_init(IMU_I2C, IMU_I2C_HZ);
     gpio_set_function(IMU_SDA, GPIO_FUNC_I2C);
     gpio_set_function(IMU_SCL, GPIO_FUNC_I2C);
     gpio_pull_up(IMU_SDA);                      // backup, board has its own
@@ -61,7 +71,7 @@ bool imu_init(void) {
         ok = false;
         return false;
     }
-    printf("IMU: WHO_AM_I = 0x%02X (expected 0x68)\n", id);
+    printf("IMU: WHO_AM_I = 0x%02X (expected 0x68, clones may say 0x70/0x72)\n", id);
 
     write_reg(REG_PWR_MGMT_1, 0x00);   // wake up (chip boots asleep)
     sleep_ms(100);
@@ -69,6 +79,18 @@ bool imu_init(void) {
     write_reg(REG_CONFIG, 0x03);       // ~44 Hz low-pass filter
     write_reg(REG_GYRO_CONFIG, 0x00);  // +-250 deg/s
     write_reg(REG_ACCEL_CONFIG, 0x00); // +-2 g
+
+    // Gyro offset: average a second of readings while the hand is still
+    printf("IMU: calibrating gyro, keep the glove STILL...\n");
+    float sx = 0.0f, sy = 0.0f;
+    int good = 0;
+    for (int i = 0; i < GYRO_CAL_SAMPLES; i++) {
+        imu_raw_t c;
+        if (imu_read_raw(&c)) { sx += c.gx; sy += c.gy; good++; }
+        sleep_ms(5);
+    }
+    if (good > 0) { gyro_off_x = sx / good; gyro_off_y = sy / good; }
+    printf("IMU: gyro offset x=%.1f y=%.1f\n", gyro_off_x, gyro_off_y);
 
     // Start the filter from the accelerometer angle so it doesn't swing in
     imu_raw_t r;
@@ -106,12 +128,13 @@ void imu_update(void) {
     uint64_t now = time_us_64();
     float dt = (now - last_us) / 1000000.0f;
     last_us = now;
+    if (dt > 0.1f) dt = 0.1f;             // don't jump after a long pause
 
     float ax = r.ax / ACCEL_LSB_PER_G;
     float ay = r.ay / ACCEL_LSB_PER_G;
     float az = r.az / ACCEL_LSB_PER_G;
-    float gx = r.gx / GYRO_LSB_PER_DPS;   // roll rate
-    float gy = r.gy / GYRO_LSB_PER_DPS;   // pitch rate
+    float gx = (r.gx - gyro_off_x) / GYRO_LSB_PER_DPS;   // roll rate
+    float gy = (r.gy - gyro_off_y) / GYRO_LSB_PER_DPS;   // pitch rate
 
     // Angle from gravity (noisy but doesn't drift)
     float acc_pitch = atan2f(-ax, sqrtf(ay * ay + az * az)) * RAD_TO_DEG;
