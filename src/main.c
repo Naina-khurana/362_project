@@ -3,6 +3,9 @@
 // FLEX mode  finger bend (ADC)  -> servo (PWM)
 // TILT mode  wrist pitch (I2C)  -> servo (PWM)
 // Onboard button GP21 (GPIO) switches modes, TFT (SPI) shows live telemetry.
+//
+// Serial output (115200) shows, for every finger, the raw ADC sample, the
+// divider voltage and the calibrated bend angle in degrees (Objective 1).
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -13,7 +16,7 @@
 #include "button.h"
 #include "tft.h"
 
-#define TEST_MODE_RAW_ADC 0   // set to 1 to only print raw ADC values (Week 1)
+#define TEST_MODE_RAW_ADC 0   // 1 = only print raw ADC + volts for all fingers (no calibration)
 
 #define MODE_FLEX 0
 #define MODE_TILT 1
@@ -22,10 +25,23 @@
 #define TFT_EVERY_N      10   // redraw screen every 10 loops (~10 Hz)
 #define PRINT_EVERY_N    20   // serial print every 20 loops (~5 Hz)
 #define SERVO_MAX_ANGLE  180.0f
+#define SERVO_FINGER     0    // which finger drives the servo (0 = GP40)
+
+static void print_fingers(const uint16_t raw[FLEX_COUNT]) {
+    for (int i = 0; i < FLEX_COUNT; i++) {
+        if (flex_is_active(i)) {
+            float angle = flex_bend_from_raw(i, raw[i]) * FLEX_MAX_ANGLE;
+            printf("F%d raw=%4u %.2fV %5.1fdeg | ",
+                   i + 1, raw[i], flex_raw_to_volts(raw[i]), angle);
+        } else {
+            printf("F%d off | ", i + 1);
+        }
+    }
+}
 
 int main(void) {
     stdio_init_all();
-    sleep_ms(2000);           // give the serial monitor time to connect
+    sleep_ms(3000);           // give the serial monitor time to connect
     printf("ProtoPaw starting\n");
 
     flex_init();
@@ -33,9 +49,12 @@ int main(void) {
 
 #if TEST_MODE_RAW_ADC
     for (;;) {
-        uint16_t raw = flex_read_raw();
-        printf("raw=%4u  volts=%.3f\n", raw, flex_raw_to_volts(raw));
-        sleep_ms(100);
+        for (int i = 0; i < FLEX_COUNT; i++) {
+            uint16_t raw = flex_read_raw_ch(i);
+            printf("F%d raw=%4u %.3fV | ", i + 1, raw, flex_raw_to_volts(raw));
+        }
+        printf("\n");
+        sleep_ms(200);
     }
 #endif
 
@@ -49,6 +68,7 @@ int main(void) {
     int   mode = MODE_FLEX;
     float filtered = 0.0f;
     int   loop_count = 0;
+    uint16_t raw[FLEX_COUNT];
 
     for (;;) {
         // GPIO: mode switch
@@ -57,8 +77,11 @@ int main(void) {
             printf("Mode -> %s\n", mode == MODE_FLEX ? "FLEX" : "TILT");
         }
 
-        // Inputs
-        float bend = flex_get_bend();           // ADC
+        // Inputs: sample every finger once per loop (ADC)
+        for (int i = 0; i < FLEX_COUNT; i++) {
+            raw[i] = flex_read_raw_ch(i);
+        }
+        float bend = flex_bend_from_raw(SERVO_FINGER, raw[SERVO_FINGER]);
         imu_update();                           // I2C
         float tilt = imu_get_tilt();
 
@@ -76,9 +99,10 @@ int main(void) {
         }
 
         if (loop_count % PRINT_EVERY_N == 0) {
-            printf("%s bend=%.2f pitch=%6.1f roll=%6.1f servo=%5.1f\n",
-                   mode == MODE_FLEX ? "FLEX" : "TILT",
-                   bend, imu_get_pitch(), imu_get_roll(), angle);
+            printf("%s | ", mode == MODE_FLEX ? "FLEX" : "TILT");
+            print_fingers(raw);
+            printf("pitch=%6.1f roll=%6.1f servo=%5.1f\n",
+                   imu_get_pitch(), imu_get_roll(), angle);
         }
 
         sleep_ms(LOOP_MS);
