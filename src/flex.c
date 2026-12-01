@@ -93,19 +93,20 @@ void flex_calibrate(void) {
 
     printf("\n=== Flex calibration ===\n");
 
-    countdown("Hold ALL fingers STRAIGHT and keep them still");
+    countdown("Hold the finger STRAIGHT and keep it still");
     sample_all(straight);
     printf("    straight recorded\n");
 
-    countdown("Now BEND all fingers fully (about 90 degrees) and hold");
+    countdown("Now BEND the finger fully (about 90 degrees) and hold");
     sample_all(bent);
     printf("    bent recorded\n\n");
 
     for (int i = 0; i < FLEX_COUNT; i++) {
         flex_set_calibration_ch(i, straight[i], bent[i]);
-        printf("Finger %d (GP%u)  straight=%4u  bent=%4u  %s\n",
-               i + 1, flex_pins[i], straight[i], bent[i],
-               active[i] ? "OK" : "NOT USED (no change seen, check wiring)");
+        if (active[i]) {
+            printf("Finger %d (GP%u)  straight=%4u  bent=%4u  OK\n",
+                   i + 1, flex_pins[i], straight[i], bent[i]);
+        }
     }
     printf("========================\n\n");
 }
