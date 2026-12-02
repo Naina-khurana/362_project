@@ -23,11 +23,11 @@ void servo_init_all(void) {
         gpio_set_function(servo_pins[i], GPIO_FUNC_PWM);
         uint slice = pwm_gpio_to_slice_num(servo_pins[i]);
         pwm_init(slice, &config, true);
-        servo_set_pulse_us(i, SERVO_CENTER_US);
+        servo_set_pulse_us_idx(i, SERVO_CENTER_US);
     }
 }
 
-void servo_set_pulse_us(uint8_t idx, uint16_t pulse_us) {
+void servo_set_pulse_us_idx(uint8_t idx, uint16_t pulse_us) {
     if (idx >= NUM_SERVOS) return;
 
     if (pulse_us < SERVO_MIN_US) pulse_us = SERVO_MIN_US;
@@ -36,17 +36,17 @@ void servo_set_pulse_us(uint8_t idx, uint16_t pulse_us) {
     pwm_set_gpio_level(servo_pins[idx], pulse_us);
 }
 
-void servo_set_angle(uint8_t idx, float angle_deg) {
+void servo_set_angle_idx(uint8_t idx, float angle_deg) {
     if (idx >= NUM_SERVOS) return;
 
     if (angle_deg < 0.0f)   angle_deg = 0.0f;
     if (angle_deg > 180.0f) angle_deg = 180.0f;
 
     uint16_t pulse_us = (uint16_t)(SERVO_MIN_US + (angle_deg / 180.0f) * (SERVO_MAX_US - SERVO_MIN_US));
-    servo_set_pulse_us(idx, pulse_us);
+    servo_set_pulse_us_idx(idx, pulse_us);
 }
 
-void servo_set_normalized(uint8_t idx, float norm, float alpha) {
+void servo_set_normalized_idx(uint8_t idx, float norm, float alpha) {
     if (idx >= NUM_SERVOS) return;
 
     if (norm < 0.0f) norm = 0.0f;
@@ -55,5 +55,22 @@ void servo_set_normalized(uint8_t idx, float norm, float alpha) {
     current_norm[idx] = (alpha * norm) + ((1.0f - alpha) * current_norm[idx]);
 
     uint16_t pulse_us = (uint16_t)(SERVO_MIN_US + current_norm[idx] * (SERVO_MAX_US - SERVO_MIN_US));
-    servo_set_pulse_us(idx, pulse_us);
+    servo_set_pulse_us_idx(idx, pulse_us);
+}
+
+// Single-servo wrappers (default to idx 0 / SERVO_PIN_1)
+void servo_init(void) {
+    servo_init_all(); // Initializes all 4 pins safely
+}
+
+void servo_set_pulse_us(uint16_t pulse_us) {
+    servo_set_pulse_us_idx(0, pulse_us);
+}
+
+void servo_set_angle(float angle_deg) {
+    servo_set_angle_idx(0, angle_deg);
+}
+
+void servo_set_normalized(float norm, float alpha) {
+    servo_set_normalized_idx(0, norm, alpha);
 }
