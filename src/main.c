@@ -84,7 +84,10 @@ int main(void) {
         if (loop_count % TFT_EVERY_N == 0) {
             tft_update(bend, imu_get_pitch(), imu_get_roll(), angle, mode);
         }
+        sleep_ms(10);
 
+        servo_init();                   // Run once at startup
+        servo_set_normalized(val, 0.2f);
         if (loop_count % PRINT_EVERY_N == 0) {
             uint16_t r = raw[PRINT_FINGER];
             printf("raw=%4u  volts=%.2f  angle=%5.1f deg\n",
