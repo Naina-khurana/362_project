@@ -1,3 +1,4 @@
+#define TEST_SERVO
 #ifdef TEST_SERVO
 
 #include "pico/stdlib.h"
