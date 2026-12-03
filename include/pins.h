@@ -33,6 +33,7 @@
 #define LCD_SPI         spi0
 #define PIN_SCK         18      // SPI0 SCK
 #define PIN_SDI         19      // SPI0 TX (MOSI)
+#define PIN_SDO 16  // SPI0 MISO
 #define PIN_CS          17      // TFT chip select
 #define PIN_DC          23      // TFT data/command
 #define PIN_nRESET      20      // TFT reset
@@ -57,5 +58,6 @@
 #define LED_YELLOW      23
 #define LED_GREEN       24
 #define LED_BLUE        25
+#define PLAY_BTN_PIN 26
 
 #endif
