@@ -6,6 +6,12 @@
 // 2: TFT display
 // 3: MicroSD card
 // 4: Combined SPI test
+// FLEX mode  finger bend (ADC)  -> servo (PWM)
+// TILT mode  wrist pitch (I2C)  -> servo (PWM)
+// Onboard button GP21 (GPIO) switches modes, TFT (SPI) shows live telemetry.
+//
+// Serial output (115200) shows the raw ADC sample, the divider voltage and the
+// calibrated bend angle in degrees for one finger (Objective 1).
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -55,12 +61,9 @@ int main(void) {
     flex_init();
 
     for (;;) {
-        uint16_t raw = flex_read_raw();
-
-        printf("raw=%4u volts=%.3f\n",
-               raw, flex_raw_to_volts(raw));
-
-        sleep_ms(100);
+        uint16_t raw = flex_read_raw_ch(PRINT_FINGER);
+        printf("raw=%4u  volts=%.3f\n", raw, flex_raw_to_volts(raw));
+        sleep_ms(200);
     }
 
 #elif TEST_MODE == 2
