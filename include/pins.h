@@ -24,8 +24,8 @@
 
 // ---------- I2C: MPU6050 IMU ----------
 #define IMU_I2C         i2c0
-#define IMU_SDA         4       // I2C0 SDA
-#define IMU_SCL         5       // I2C0 SCL
+#define IMU_SDA         4
+#define IMU_SCL         5
 #define IMU_ADDR        0x68
 
 // ---------- SPI0: TFT LCD + microSD share SCK/MOSI ----------
@@ -34,6 +34,7 @@
 #define PIN_SCK         18      // SPI0 SCK
 #define PIN_SDI         19      // SPI0 TX (MOSI)
 #define PIN_CS          17      // TFT chip select
+#define PIN_SDO         16      // MISO
 #define PIN_DC          23      // TFT data/command
 #define PIN_nRESET      20      // TFT reset
 
@@ -57,5 +58,6 @@
 #define LED_YELLOW      23
 #define LED_GREEN       24
 #define LED_BLUE        25
+#define PLAY_BTN_PIN    26
 
 #endif
