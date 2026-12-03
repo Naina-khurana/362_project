@@ -24,7 +24,7 @@
 #include "ff.h"
 #include <string.h>
 
-#define TEST_MODE 3
+#define TEST_MODE 8
 
 int main(void) {
     stdio_init_all();
