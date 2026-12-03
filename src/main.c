@@ -11,7 +11,7 @@
 // Onboard button GP21 (GPIO) switches modes, TFT (SPI) shows live telemetry.
 //
 // Serial output (115200) shows the raw ADC sample, the divider voltage and the
-// calibrated bend angle in degrees for one finger (Objective 1).
+// calibrated bend angle in degrees for each connected finger (Objective 1).
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -61,8 +61,12 @@ int main(void) {
     flex_init();
 
     for (;;) {
-        uint16_t raw = flex_read_raw_ch(PRINT_FINGER);
-        printf("raw=%4u  volts=%.3f\n", raw, flex_raw_to_volts(raw));
+        for (int i = 0; i < FLEX_COUNT; i++) {
+            uint16_t raw = flex_read_raw_ch(i);
+            printf("F%d raw=%4u volts=%.3f", i + 1, raw, flex_raw_to_volts(raw));
+            if (i < FLEX_COUNT - 1) printf(" | ");
+        }
+        printf("\n");
         sleep_ms(200);
     }
 
