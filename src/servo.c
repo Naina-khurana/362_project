@@ -74,19 +74,3 @@ void servo_set_angle(float angle_deg) {
 void servo_set_normalized(float norm, float alpha) {
     servo_set_normalized_idx(0, norm, alpha);
 }
-
-#else
-
-// Temporarily disable servo until PCB pin is assigned.
-
-void servo_init(void) {}
-
-void servo_set_pulse_us(uint16_t us) {
-    (void)us;
-}
-
-void servo_set_angle(float deg) {
-    (void)deg;
-}
-
-#endif
