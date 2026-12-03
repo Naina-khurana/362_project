@@ -5,7 +5,7 @@
 // Onboard button GP21 (GPIO) switches modes, TFT (SPI) shows live telemetry.
 //
 // Serial output (115200) shows the raw ADC sample, the divider voltage and the
-// calibrated bend angle in degrees for one finger (Objective 1).
+// calibrated bend angle in degrees for each connected finger (Objective 1).
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -16,7 +16,7 @@
 #include "button.h"
 #include "tft.h"
 
-#define TEST_MODE_RAW_ADC 0   // 1 = only print raw ADC + volts (no calibration)
+#define TEST_MODE_RAW_ADC 0   // 1 = only print raw ADC + volts for GP40-43 (no calibration)
 
 #define MODE_FLEX 0
 #define MODE_TILT 1
@@ -27,7 +27,21 @@
 #define SERVO_MAX_ANGLE  180.0f
 #define SERVO_FINGER     0    // which finger drives the servo (0 = GP40)
 
-#define PRINT_FINGER     0    // finger shown on the serial monitor (0 = GP40)
+// Prints raw, volts and angle for every finger that passed calibration,
+// on one line, e.g. "F1 raw=2400 volts=1.93 angle= 44.3 deg | F2 ..."
+static void print_fingers(const uint16_t raw[FLEX_COUNT]) {
+    bool any = false;
+    for (int i = 0; i < FLEX_COUNT; i++) {
+        if (!flex_is_active(i)) continue;
+        if (any) printf(" | ");
+        printf("F%d raw=%4u volts=%.2f angle=%5.1f deg",
+               i + 1, raw[i], flex_raw_to_volts(raw[i]),
+               flex_bend_from_raw(i, raw[i]) * FLEX_MAX_ANGLE);
+        any = true;
+    }
+    if (!any) printf("No fingers connected (recalibrate: press RESET)");
+    printf("\n");
+}
 
 int main(void) {
     stdio_init_all();
@@ -39,8 +53,12 @@ int main(void) {
 
 #if TEST_MODE_RAW_ADC
     for (;;) {
-        uint16_t raw = flex_read_raw_ch(PRINT_FINGER);
-        printf("raw=%4u  volts=%.3f\n", raw, flex_raw_to_volts(raw));
+        for (int i = 0; i < FLEX_COUNT; i++) {
+            uint16_t raw = flex_read_raw_ch(i);
+            printf("F%d raw=%4u volts=%.3f", i + 1, raw, flex_raw_to_volts(raw));
+            if (i < FLEX_COUNT - 1) printf(" | ");
+        }
+        printf("\n");
         sleep_ms(200);
     }
 #endif
@@ -84,15 +102,9 @@ int main(void) {
         if (loop_count % TFT_EVERY_N == 0) {
             tft_update(bend, imu_get_pitch(), imu_get_roll(), angle, mode);
         }
-        sleep_ms(10);
 
-        servo_init();                   // Run once at startup
-        servo_set_normalized(val, 0.2f);
         if (loop_count % PRINT_EVERY_N == 0) {
-            uint16_t r = raw[PRINT_FINGER];
-            printf("raw=%4u  volts=%.2f  angle=%5.1f deg\n",
-                   r, flex_raw_to_volts(r),
-                   flex_bend_from_raw(PRINT_FINGER, r) * FLEX_MAX_ANGLE);
+            print_fingers(raw);
         }
 
         sleep_ms(LOOP_MS);

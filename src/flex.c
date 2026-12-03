@@ -1,16 +1,11 @@
 // flex.c — ADC driver for the four flex sensors
 //
-// Wiring per finger (matches the PCB, J5-J8):
+// Wiring per finger 
 //   3V3 -> fixed resistor -> GPxx (ADC) -> flex sensor -> GND
 //   plus 100 nF from GPxx to GND to smooth noise
 // Finger 1 = GP40 (ADC0), finger 2 = GP41 (ADC1),
 // finger 3 = GP42 (ADC2), finger 4 = GP43 (ADC3).
 //
-// With the resistor on top, bending raises the sensor's resistance, so the
-// reading goes UP as the finger bends. Calibration works either way round.
-//
-// Pick the resistor near the sensor's flat-to-bent middle (22k to 51k for a
-// 2.2" sensor). A 470 ohm or 4.7k resistor barely moves the reading.
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -22,6 +17,8 @@
 #define CAL_SAMPLES      50     // readings averaged per calibration point
 #define CAL_COUNTDOWN_S  4      // seconds to get into position
 #define FLEX_MIN_SPAN    150    // straight vs bent must differ by this many counts
+#define FLOAT_SETTLE_US  500    // wait after switching the pull resistor
+#define FLOAT_DIFF       2000   // pull-up vs pull-down reading gap that means "nothing wired"
 
 static const uint flex_pins[FLEX_COUNT] = {
     FLEX_PIN_1, FLEX_PIN_2, FLEX_PIN_3, FLEX_PIN_4
@@ -35,6 +32,7 @@ static bool valid_ch(int i) {
     return i >= 0 && i < FLEX_COUNT;
 }
 
+
 void flex_init(void) {
     adc_init();
     for (int i = 0; i < FLEX_COUNT; i++) {
@@ -42,10 +40,11 @@ void flex_init(void) {
     }
 }
 
+
 uint16_t flex_read_raw_ch(int i) {
     if (!valid_ch(i)) return 0;
     adc_select_input(flex_pins[i] - 40);    // GP40-47 = ADC0-7 on the RP2350B
-    (void)adc_read();                       // throw away first sample after switching
+    adc_read();                       // throw away first sample after switching
     uint32_t sum = 0;
     for (int s = 0; s < FLEX_SAMPLES; s++) {
         sum += adc_read();
@@ -53,10 +52,14 @@ uint16_t flex_read_raw_ch(int i) {
     return (uint16_t)(sum / FLEX_SAMPLES);
 }
 
+
 float flex_raw_to_volts(uint16_t raw) {
     return raw * 3.3f / 4095.0f;
 }
 
+
+// stores the straight and bent values for one finger
+// and marks it active if they differ enough
 void flex_set_calibration_ch(int i, uint16_t straight, uint16_t bent) {
     if (!valid_ch(i)) return;
     raw_straight[i] = straight;
@@ -66,6 +69,30 @@ void flex_set_calibration_ch(int i, uint16_t straight, uint16_t bent) {
     active[i] = span >= FLEX_MIN_SPAN;
 }
 
+
+// An ADC pin with nothing wired to it picks up stray voltage
+// so it can look like a real sensor. To check, briefly pull the pin up, then
+// down, with the chip's internal resistors (~50k). A floating pin follows the
+// pull almost to 3.3V and 0V. A wired divider barely moves, because the 100 nF
+// cap and the divider resistors hold the voltage steady.
+static bool is_floating(int i) {
+    uint pin = flex_pins[i];
+
+    gpio_set_pulls(pin, true, false);       // pull up
+    sleep_us(FLOAT_SETTLE_US);
+    int up = flex_read_raw_ch(i);
+
+    gpio_set_pulls(pin, false, true);       // pull down
+    sleep_us(FLOAT_SETTLE_US);
+    int down = flex_read_raw_ch(i);
+
+    gpio_disable_pulls(pin);                // back to normal analog input
+    sleep_us(FLOAT_SETTLE_US);
+
+    return (up - down) > FLOAT_DIFF;
+}
+
+
 static void countdown(const char *what) {
     printf("\n>>> %s\n", what);
     for (int s = CAL_COUNTDOWN_S; s > 0; s--) {
@@ -74,6 +101,8 @@ static void countdown(const char *what) {
     }
 }
 
+
+// Samples all fingers CAL_SAMPLES(50) times and averages the readings
 static void sample_all(uint16_t out[FLEX_COUNT]) {
     uint32_t sum[FLEX_COUNT] = {0};
     for (int n = 0; n < CAL_SAMPLES; n++) {
@@ -87,6 +116,7 @@ static void sample_all(uint16_t out[FLEX_COUNT]) {
     }
 }
 
+// Calibrates all fingers by sampling straight and bent positions
 void flex_calibrate(void) {
     uint16_t straight[FLEX_COUNT];
     uint16_t bent[FLEX_COUNT];
@@ -103,6 +133,7 @@ void flex_calibrate(void) {
 
     for (int i = 0; i < FLEX_COUNT; i++) {
         flex_set_calibration_ch(i, straight[i], bent[i]);
+        if (is_floating(i)) active[i] = false;     // nothing wired on this pin
         if (active[i]) {
             printf("Finger %d (GP%u)  straight=%4u  bent=%4u  OK\n",
                    i + 1, flex_pins[i], straight[i], bent[i]);
@@ -123,6 +154,7 @@ float flex_bend_from_raw(int i, uint16_t raw) {
     return b;
 }
 
+// Returns the bend value (0.0 to 1.0) for a finger, or 0.0 if not active
 float flex_get_bend_ch(int i) {
     return flex_bend_from_raw(i, flex_read_raw_ch(i));
 }
@@ -135,7 +167,7 @@ bool flex_is_active(int i) {
     return valid_ch(i) && active[i];
 }
 
-// Finger 1 shortcuts
+// Finger 1 shortcuts 
 uint16_t flex_read_raw(void)  { return flex_read_raw_ch(0); }
 float    flex_get_bend(void)  { return flex_get_bend_ch(0); }
 float    flex_get_angle(void) { return flex_get_angle_ch(0); }
