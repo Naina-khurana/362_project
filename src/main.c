@@ -26,6 +26,7 @@
 // ---------- Configuration ----------
 
 #define TEST_MODE_RAW_ADC 0
+#define TEST_MODE_IMU 0       // 1 = I2C demo: accel (g), gyro (deg/s), pitch, roll. Set back to 0 after
 
 #define MODE_FLEX 0
 #define MODE_TILT 1
@@ -256,6 +257,37 @@ int main(void) {
     sleep_ms(3000);
 
     printf("ProtoPaw starting\n");
+
+    // ---------- I2C Test Mode ----------
+
+#if TEST_MODE_IMU
+
+    if (!imu_init()) {
+        for (;;)
+            sleep_ms(1000);
+    }
+
+    for (int n = 0;; n++) {
+        imu_update();
+
+        if (n % 20 == 0) {
+            imu_raw_t r;
+
+            if (imu_read_raw(&r)) {
+                printf("accel (g): %5.2f %5.2f %5.2f | gyro (deg/s): %7.1f %7.1f %7.1f | pitch %6.1f roll %6.1f\n",
+                       r.ax / 16384.0f, r.ay / 16384.0f, r.az / 16384.0f,
+                       r.gx / 131.0f, r.gy / 131.0f, r.gz / 131.0f,
+                       imu_get_pitch(), imu_get_roll());
+            }
+            else {
+                printf("IMU read FAILED, check wires\n");
+            }
+        }
+
+        sleep_ms(10);
+    }
+
+#endif
 
     // ADC and PWM initialization
     flex_init();

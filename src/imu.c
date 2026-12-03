@@ -33,7 +33,7 @@
 
 // Wrist pitch range mapped onto the servo's full range.
 // -TILT_RANGE_DEG -> 0.0, +TILT_RANGE_DEG -> 1.0
-#define TILT_RANGE_DEG    60.0f
+#define TILT_RANGE_DEG    30.0f
 
 #define RAD_TO_DEG        57.2957795f
 
